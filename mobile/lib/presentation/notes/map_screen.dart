@@ -33,15 +33,21 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     unawaited(controller.animateCamera(CameraUpdate.zoomOut()));
   }
 
+  Future<void> _focusPin(Memo memo) async {
+    final controller = await _controller.future;
+    if (!mounted) return;
+    await controller.animateCamera(
+      CameraUpdate.newLatLng(LatLng(memo.latitude!, memo.longitude!)),
+    );
+  }
+
   Future<void> _moveToCurrentLocation() async {
     final position = await _determinePosition();
     if (position == null || !mounted) return;
     final controller = await _controller.future;
     unawaited(
       controller.animateCamera(
-        CameraUpdate.newLatLng(
-          LatLng(position.latitude, position.longitude),
-        ),
+        CameraUpdate.newLatLng(LatLng(position.latitude, position.longitude)),
       ),
     );
   }
@@ -78,6 +84,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     return memosAsync.when(
       data: (memos) {
         final pinned = memos.where((memo) => memo.hasLocation).toList();
+        final preview = pinned.firstOrNull;
         return Stack(
           children: [
             Positioned.fill(
@@ -108,14 +115,15 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 onMoveToCurrentLocation: _moveToCurrentLocation,
               ),
             ),
-            if (pinned.isNotEmpty)
+            if (preview != null)
               Positioned(
                 left: 24,
                 right: 24,
                 bottom: 24,
                 child: _PreviewCard(
-                  memo: pinned.first,
-                  onTap: () => context.push('/notes/detail/${pinned.first.id}'),
+                  memo: preview,
+                  onTap: () => context.push('/notes/detail/${preview.id}'),
+                  onFocusPin: () => _focusPin(preview),
                 ),
               ),
           ],
@@ -200,69 +208,98 @@ class _MapIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      icon: Icon(icon),
-      tooltip: tooltip,
-      onPressed: onPressed,
-    );
+    return IconButton(icon: Icon(icon), tooltip: tooltip, onPressed: onPressed);
   }
 }
 
 class _PreviewCard extends StatelessWidget {
-  const _PreviewCard({required this.memo, required this.onTap});
+  const _PreviewCard({
+    required this.memo,
+    required this.onTap,
+    required this.onFocusPin,
+  });
 
   final Memo memo;
   final VoidCallback onTap;
+  final VoidCallback onFocusPin;
 
   @override
   Widget build(BuildContext context) {
     return Material(
       elevation: 4,
       borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: 52,
-                  height: 52,
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  child: Icon(
-                    Icons.icecream_outlined,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: .antiAlias,
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
                   children: [
-                    Text(
-                      memo.storeName ?? '店名未設定',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        width: 52,
+                        height: 52,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
+                        child: Icon(
+                          Icons.icecream_outlined,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      [
-                        if (memo.eatenDate != null) formatYmd(memo.eatenDate!),
-                        if (memo.servingMachine != null) memo.servingMachine!,
-                      ].join(' ・ '),
-                      style: Theme.of(context).textTheme.bodySmall,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            memo.storeName ?? '店名未設定',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            [
+                              if (memo.eatenDate != null)
+                                formatYmd(memo.eatenDate!),
+                              if (memo.servingMachine != null)
+                                memo.servingMachine!,
+                            ].join(' ・ '),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton(
+              tooltip: 'お店のピンに移動',
+              onPressed: onFocusPin,
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(
+                  0xFF4073F2,
+                ).withValues(alpha: 0.12),
+                foregroundColor: const Color(0xFF4073F2),
+                fixedSize: const Size.square(40),
+                minimumSize: const Size.square(40),
+                tapTargetSize: .shrinkWrap,
+                visualDensity: .standard,
+              ),
+              icon: const Icon(Icons.my_location, size: 20),
+            ),
+          ),
+        ],
       ),
     );
   }
